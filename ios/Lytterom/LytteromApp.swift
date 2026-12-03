@@ -3,19 +3,23 @@ import SwiftUI
 @main
 struct LytteromApp: App {
     @State private var library: Library
+    @State private var downloads: DownloadManager
     @State private var player: Player
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let library = Library()
+        let downloads = DownloadManager()
         _library = State(initialValue: library)
-        _player = State(initialValue: Player(library: library))
+        _downloads = State(initialValue: downloads)
+        _player = State(initialValue: Player(library: library, downloads: downloads))
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(library)
+                .environment(downloads)
                 .environment(player)
                 .tint(Theme.terracotta)
                 .onChange(of: scenePhase) { _, phase in

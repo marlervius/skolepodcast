@@ -4,7 +4,7 @@ import Link from "next/link";
 import { memo, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, Check, ChevronDown, Headphones, Maximize2,
-  Pause, Play, Search, Video, WifiOff, X,
+  Pause, Play, Rss, Search, Video, WifiOff, X,
 } from "lucide-react";
 import { StudyNotesView } from "@/components/StudyNotesView";
 import { usePlayer } from "@/context/PlayerContext";
@@ -161,6 +161,15 @@ export function CourseViewClient({ course, isCachedFallback = false }: { course:
               </div>
               <span>{completedCount} av {orderedEpisodes.length} fullført</span>
             </div>
+            <a
+              className="text-button"
+              href={`/fag/${encodeURIComponent(course.code)}/feed.xml`}
+              target="_blank"
+              rel="noreferrer"
+              title="Abonner i Apple Podcasts eller en annen podkast-app"
+            >
+              <Rss size={14} /> Podkast-RSS
+            </a>
           </div>
         )}
       </header>

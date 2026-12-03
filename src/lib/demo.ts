@@ -65,6 +65,6 @@ export const demoEpisodes: Episode[] = lessons.map((lesson, index) => ({
   id: `demo-episode-${index + 1}`,
   course_id: DEMO_COURSE_ID,
   media_type: "audio",
-  media_url: `/demo/historie-${index + 1}.wav`,
+  media_url: `/demo/historie-${index + 1}.m4a`,
   embed_url: "",
 }));

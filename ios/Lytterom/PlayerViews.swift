@@ -129,6 +129,44 @@ struct PlayerSheet: View {
                         .padding(16)
                         .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
+
+                    if !episode.transcript.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Følg teksten").font(Theme.serif(.title3)).foregroundStyle(Theme.ink)
+                            ForEach(episode.transcript) { seg in
+                                let isCurrent = player.position >= seg.startSec - 0.3 && player.position <= seg.endSec + 0.5
+                                Button {
+                                    player.seek(to: seg.startSec)
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack {
+                                            Text(seg.speakerName.isEmpty ? (seg.speaker == "B" ? "Vert 2" : "Vert 1") : seg.speakerName)
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(seg.speaker == "B" ? Theme.ok : course.accent)
+                                            Spacer()
+                                            Text(Format.time(seg.startSec))
+                                                .font(.caption.monospacedDigit())
+                                                .foregroundStyle(Theme.muted)
+                                        }
+                                        Text(seg.text)
+                                            .font(.subheadline)
+                                            .foregroundStyle(Theme.ink)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(10)
+                                    .background(
+                                        isCurrent ? course.accent.opacity(0.12) : Theme.surface,
+                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                        .background(Theme.surface2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 12)

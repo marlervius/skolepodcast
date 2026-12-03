@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  BookOpen, Check, Copy, ExternalLink, FileAudio, FileVideo, Link2, LoaderCircle,
-  Plus, QrCode, Sparkles, Trash2, UploadCloud,
+  BookOpen, Check, Copy, ExternalLink, FileAudio, FileVideo, KeyRound, Link2, LoaderCircle,
+  LogOut, Plus, QrCode, Rss, Sparkles, Trash2, UploadCloud,
 } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -430,11 +430,17 @@ export function EpisodeDialog({
 
 export function ShareDialog({ course, close }: { course: Course; close: () => void }) {
   const [link, setLink] = useState("");
+  const [rssLink, setRssLink] = useState("");
   const [copyState, setCopyState] = useState<"idle" | "copied" | "fallback">("idle");
+  const [rssCopied, setRssCopied] = useState(false);
   const linkField = useRef<HTMLInputElement>(null);
   const path = `/fag/${encodeURIComponent(course.code)}`;
+  const rssPath = `${path}/feed.xml`;
 
-  useEffect(() => setLink(new URL(path, window.location.origin).href), [path]);
+  useEffect(() => {
+    setLink(new URL(path, window.location.origin).href);
+    setRssLink(new URL(rssPath, window.location.origin).href);
+  }, [path, rssPath]);
 
   async function copy() {
     try {
@@ -443,6 +449,16 @@ export function ShareDialog({ course, close }: { course: Course; close: () => vo
     } catch {
       linkField.current?.select();
       setCopyState(document.execCommand("copy") ? "copied" : "fallback");
+    }
+  }
+
+  async function copyRss() {
+    try {
+      await navigator.clipboard.writeText(rssLink);
+      setRssCopied(true);
+      window.setTimeout(() => setRssCopied(false), 2500);
+    } catch {
+      /* Ignorer */
     }
   }
 
@@ -459,15 +475,121 @@ export function ShareDialog({ course, close }: { course: Course; close: () => vo
         </div>
         <div className="studio-share-code"><span>Klassekode</span><strong>{course.code}</strong></div>
         <label className="studio-share-link">Elevlenke<input ref={linkField} readOnly value={link} onFocus={(event) => event.currentTarget.select()} /></label>
+        <label className="studio-share-link">
+          Podkast-RSS (Apple Podcasts / Pocket Casts)
+          <input readOnly value={rssLink} onFocus={(event) => event.currentTarget.select()} />
+        </label>
         <div className="studio-share-actions">
           <button type="button" className="studio-button studio-button--primary" onClick={copy} disabled={!link}>
             {copyState === "copied" ? <Check size={16} /> : <Copy size={16} />}
             {copyState === "copied" ? "Lenke kopiert" : "Kopier elevlenke"}
           </button>
+          <button type="button" className="studio-button" onClick={copyRss} disabled={!rssLink}>
+            {rssCopied ? <Check size={16} /> : <Rss size={16} />}
+            {rssCopied ? "RSS kopiert" : "Kopier RSS-strøm"}
+          </button>
           <a className="studio-button" href={path} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Se som elev</a>
         </div>
         {copyState === "fallback" && <p role="status">Lenken er markert. Kopier den med tastaturet.</p>}
       </div>
+    </StudioModal>
+  );
+}
+
+export function AccountDialog({ close, onLoggedOutAll }: { close: () => void; onLoggedOutAll: () => void }) {
+  const { busy, error, run } = useSave();
+  const [notice, setNotice] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  function submitPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setNotice("");
+    if (newPassword !== confirmPassword) {
+      setNotice("");
+      return;
+    }
+    void run(async () => {
+      await studioRequest("/api/auth/password", studioJson("POST", {
+        current_password: currentPassword,
+        new_password: newPassword,
+      }));
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setNotice("Passordet er oppdatert, og alle andre enheter/utvidelsesnøkler er logget ut.");
+    });
+  }
+
+  function logoutAll() {
+    setNotice("");
+    void run(async () => {
+      await studioRequest("/api/auth/logout-all", { method: "POST" });
+      onLoggedOutAll();
+    });
+  }
+
+  const mismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
+
+  return (
+    <StudioModal title="Konto og sikkerhet" close={close} busy={busy}>
+      <form className="studio-form" onSubmit={submitPassword}>
+        <label>
+          Nåværende passord
+          <input
+            type="password"
+            autoComplete="current-password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+          />
+        </label>
+        <label>
+          Nytt passord
+          <input
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            maxLength={200}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+          />
+          <small>Minst 8 tegn. Gamle innlogginger og utvidelsesnøkler blir automatisk ugyldige.</small>
+        </label>
+        <label>
+          Gjenta nytt passord
+          <input
+            type="password"
+            autoComplete="new-password"
+            required
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+          />
+        </label>
+        {mismatch && <p className="studio-error" role="alert">Passordene er ikke like.</p>}
+        {error && <p className="studio-error" role="alert">{error}</p>}
+        {notice && <p className="studio-nb-copied" role="status">{notice}</p>}
+        <div className="studio-dialog-actions">
+          <button
+            type="button"
+            className="studio-button studio-button--ghost-danger"
+            disabled={busy}
+            onClick={logoutAll}
+          >
+            <LogOut size={15} /> Logg ut alle enheter
+          </button>
+          <button
+            type="submit"
+            className="studio-button studio-button--primary"
+            disabled={busy || mismatch || newPassword.length < 8 || !currentPassword}
+          >
+            {busy ? <LoaderCircle size={15} className="studio-spinner" /> : <KeyRound size={15} />}
+            Bytt passord
+          </button>
+        </div>
+      </form>
     </StudioModal>
   );
 }

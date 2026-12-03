@@ -19,6 +19,32 @@ enum MediaType: String, Codable {
     case audio, video, embed
 }
 
+struct TranscriptSegment: Codable, Identifiable, Hashable {
+    var index: Int
+    var speaker: String
+    var speakerName: String
+    var text: String
+    var startSec: Double
+    var endSec: Double
+
+    var id: Int { index }
+
+    enum CodingKeys: String, CodingKey {
+        case index, speaker, text
+        case speakerName = "speaker_name", startSec = "start_sec", endSec = "end_sec"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        index = c.int(.index)
+        speaker = c.string(.speaker)
+        speakerName = c.string(.speakerName)
+        text = c.string(.text)
+        startSec = c.double(.startSec)
+        endSec = c.double(.endSec)
+    }
+}
+
 struct Episode: Codable, Identifiable, Hashable {
     var id: String
     var topicId: String
@@ -26,6 +52,7 @@ struct Episode: Codable, Identifiable, Hashable {
     var title: String
     var description: String
     var studyNotes: String
+    var transcript: [TranscriptSegment]
     var mediaType: MediaType
     var mediaUrl: String
     var embedUrl: String
@@ -33,7 +60,7 @@ struct Episode: Codable, Identifiable, Hashable {
     var sortOrder: Int
 
     enum CodingKeys: String, CodingKey {
-        case id, title, description
+        case id, title, description, transcript
         case topicId = "topic_id", courseId = "course_id", studyNotes = "study_notes"
         case mediaType = "media_type", mediaUrl = "media_url", embedUrl = "embed_url"
         case durationSeconds = "duration_seconds", sortOrder = "sort_order"
@@ -47,6 +74,7 @@ struct Episode: Codable, Identifiable, Hashable {
         title = c.string(.title)
         description = c.string(.description)
         studyNotes = c.string(.studyNotes)
+        transcript = (try? c.decodeIfPresent([TranscriptSegment].self, forKey: .transcript)) ?? []
         mediaType = (try? c.decode(MediaType.self, forKey: .mediaType)) ?? .audio
         mediaUrl = c.string(.mediaUrl)
         embedUrl = c.string(.embedUrl)

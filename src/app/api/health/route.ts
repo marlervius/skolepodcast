@@ -5,9 +5,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * Kalles daglig av Vercel Cron (vercel.json) så gratisprosjektet hos Supabase ikke settes på pause.
- * Ved feil vises årsaken (aldri nøkkelverdier), så oppsettet kan feilsøkes uten tilgang til loggene.
+ * Detaljert konfigurasjonsstatus vises kun lokalt eller med CRON_SECRET i produksjon.
  */
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await ping();
     return NextResponse.json({ ok: true });
@@ -15,6 +15,15 @@ export async function GET() {
     const message = error instanceof Error ? error.message : "";
     const known = message.startsWith("Supabase:") || message.startsWith("SUPABASE_URL");
     console.error(error);
+
+    const cronSecret = process.env.CRON_SECRET?.trim();
+    const auth = request.headers.get("authorization") || "";
+    const authorized = process.env.NODE_ENV !== "production" || (Boolean(cronSecret) && auth === `Bearer ${cronSecret}`);
+
+    if (!authorized) {
+      return NextResponse.json({ ok: false, reason: "Tjenesten er midlertidig utilgjengelig." }, { status: 500 });
+    }
+
     const url = process.env.SUPABASE_URL || "";
     return NextResponse.json({
       ok: false,

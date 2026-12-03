@@ -14,6 +14,7 @@ final class Player {
     private static let saveInterval: TimeInterval = 5
 
     @ObservationIgnored let library: Library
+    @ObservationIgnored let downloads: DownloadManager
     @ObservationIgnored let avPlayer = AVPlayer()
 
     private(set) var episode: Episode?
@@ -35,8 +36,9 @@ final class Player {
     @ObservationIgnored private var isScrubbing = false
     @ObservationIgnored private var artworkCache: [String: MPMediaItemArtwork] = [:]
 
-    init(library: Library) {
+    init(library: Library, downloads: DownloadManager) {
         self.library = library
+        self.downloads = downloads
         let saved = UserDefaults.standard.float(forKey: Self.speedKey)
         speed = Self.rates.contains(saved) ? saved : 1
         avPlayer.defaultRate = speed
@@ -172,8 +174,9 @@ final class Player {
             updateNowPlaying()
             return
         }
-        // Eksempelfaget bruker adresser som /demo/fil.wav, som hører til nettstedet.
-        guard let url = URL(string: next.mediaUrl, relativeTo: AppConfig.baseURL)?.absoluteURL else {
+        // Spill fra lokal offline-fil hvis episoden er lastet ned, ellers strøm fra serveren.
+        let playbackURL: URL? = downloads.localURL(for: next) ?? URL(string: next.mediaUrl, relativeTo: AppConfig.baseURL)?.absoluteURL
+        guard let url = playbackURL else {
             avPlayer.replaceCurrentItem(with: nil)
             error = "Mediefilen kunne ikke spilles av."
             return

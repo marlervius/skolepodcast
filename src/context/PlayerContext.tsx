@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Check, ChevronDown, Clock3, Headphones, ListMusic, LoaderCircle, Maximize2,
+  Check, ChevronDown, Clock3, FileText, Hand, Headphones, ListMusic, LoaderCircle, Maximize2,
   Pause, Play, RefreshCw, RotateCcw, RotateCw, SkipBack, SkipForward, Video, X,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -9,16 +9,35 @@ import {
   createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
 } from "react";
 import { StudyNotesView } from "@/components/StudyNotesView";
+import { AdaptationBar, RaiseHandPanel, TranscriptPanel } from "@/components/player/PlayerInteractivePanels";
 import styles from "@/components/player/Player.module.css";
 import { readFollowed } from "@/lib/followed";
 import { PAUSE_PLAYER_EVENT } from "@/lib/media";
-import { formatTimecode, normalizeCode, parseEmbedUrl, type Course, type Episode } from "@/lib/types";
+import {
+  formatTimecode, normalizeCode, parseEmbedUrl,
+  type Course, type Episode, type EpisodeEventType, type EpisodeVariant,
+} from "@/lib/types";
 
 export type Progress = Record<string, { position: number; completed: boolean }>;
 export type Selection = { episode: Episode; course: Course };
 
 type SleepMode = 0 | 10 | 20 | 30 | 45 | "episode";
-type SideTab = "notes" | "queue";
+type SideTab = "notes" | "transcript" | "ask" | "queue";
+
+function sendTelemetry(episodeId: string, eventType: EpisodeEventType, positionSec = 0) {
+  if (typeof window === "undefined") return;
+  const payload = JSON.stringify({ event_type: eventType, position_seconds: Math.max(0, Math.round(positionSec)) });
+  const url = `/api/episodes/${encodeURIComponent(episodeId)}/telemetry`;
+  try {
+    if (navigator.sendBeacon) {
+      const blob = new Blob([payload], { type: "application/json" });
+      if (navigator.sendBeacon(url, blob)) return;
+    }
+    void fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(() => undefined);
+  } catch {
+    /* Anonym telemetri er best-effort og må aldri forstyrre avspilling. */
+  }
+}
 
 type PlayerValue = {
   playEpisode: (episode: Episode, course: Course) => void;
@@ -369,8 +388,14 @@ function PlayerSurface({
   const [autoNext, setAutoNext] = useState(true);
   const [sleepMode, setSleepMode] = useState<SleepMode>(0);
   const [sleepRemainingSec, setSleepRemainingSec] = useState(0);
-  const [sideTab, setSideTab] = useState<SideTab>(episode.study_notes?.trim() ? "notes" : "queue");
+  const [sideTab, setSideTab] = useState<SideTab>(
+    episode.transcript?.length ? "transcript" : episode.study_notes?.trim() ? "notes" : "queue",
+  );
+  const [adaptedVariant, setAdaptedVariant] = useState<EpisodeVariant | null>(null);
   const [hydratedSettings, setHydratedSettings] = useState(false);
+
+  const playLoggedForRef = useRef<string | null>(null);
+  const lastRewindLogRef = useRef<number>(0);
 
   const mediaRef = useRef<HTMLMediaElement | null>(null);
   const pendingSeekRef = useRef<number | null>(null);
@@ -474,6 +499,12 @@ function PlayerSurface({
 
       if (!media || episode.media_type === "embed") return;
 
+      const previousPos = mediaRef.current && mediaRef.current.readyState >= HTMLMediaElement.HAVE_METADATA ? mediaRef.current.currentTime : position;
+      if (previousPos - clamped >= 5 && Date.now() - lastRewindLogRef.current > 4000) {
+        lastRewindLogRef.current = Date.now();
+        sendTelemetry(episode.id, "rewind", previousPos);
+      }
+
       if (media.readyState >= HTMLMediaElement.HAVE_METADATA) {
         pendingSeekRef.current = null;
         media.currentTime = clamped;
@@ -540,7 +571,9 @@ function PlayerSurface({
     setDuration(targetEp.duration_seconds || 0);
     setError("");
     setIsBuffering(false);
-    setSideTab(targetEp.study_notes?.trim() ? "notes" : "queue");
+    setAdaptedVariant(null);
+    playLoggedForRef.current = null;
+    setSideTab(targetEp.transcript?.length ? "transcript" : targetEp.study_notes?.trim() ? "notes" : "queue");
 
     if (targetEp.media_type === "embed") {
       pendingSeekRef.current = null;
@@ -757,6 +790,10 @@ function PlayerSurface({
       setIsBuffering(false);
       setIsPlaying(true);
       setError("");
+      if (playLoggedForRef.current !== episode.id) {
+        playLoggedForRef.current = episode.id;
+        sendTelemetry(episode.id, "play", mediaRef.current?.currentTime || 0);
+      }
       if (mediaRef.current && mediaRef.current.playbackRate !== speedRef.current) {
         mediaRef.current.playbackRate = speedRef.current;
       }
@@ -776,6 +813,7 @@ function PlayerSurface({
       autoplayWantedRef.current = false;
       pendingSeekRef.current = null;
       updateProgress(episode.id, { position: 0, completed: true }, "full");
+      sendTelemetry(episode.id, "complete", duration || episode.duration_seconds || 0);
 
       if (sleepMode === "episode") {
         setSleepMode(0);
@@ -802,7 +840,15 @@ function PlayerSurface({
   const completed = Boolean(progress[episode.id]?.completed);
   const accentVars = { "--accent": course.accent_color || "#C0563B" } as React.CSSProperties;
 
-  const hasNotes = Boolean(episode.study_notes?.trim());
+  const effectiveNotes = adaptedVariant?.study_notes || episode.study_notes;
+  const effectiveDescription = adaptedVariant?.description || episode.description;
+  const effectiveTranscript = useMemo(
+    () => (adaptedVariant?.transcript?.length ? adaptedVariant.transcript : episode.transcript || []),
+    [adaptedVariant, episode.transcript],
+  );
+  const hasNotes = Boolean(effectiveNotes?.trim());
+  const hasTranscript = effectiveTranscript.length > 0;
+  const isAdapted = Boolean(adaptedVariant && adaptedVariant.variant_key !== "nb:standard");
   const inStudio = pathname.startsWith("/studio");
   const showMini = !inStudio || isPlaying || Boolean(error);
 
@@ -860,10 +906,16 @@ function PlayerSurface({
   const notesPanel = (
     <section className={styles.panelCard} aria-labelledby="player-notes-heading">
       <div className={styles.panelHead}>
-        <h3 id="player-notes-heading">Nøkkelpunkter</h3>
+        <h3 id="player-notes-heading">
+          Nøkkelpunkter
+          {isAdapted && <span className={styles.adaptedPill}>Tilpasset</span>}
+        </h3>
       </div>
+      {isAdapted && effectiveDescription && (
+        <p className={styles.adaptedDescription}>{effectiveDescription}</p>
+      )}
       {hasNotes ? (
-        <StudyNotesView notes={episode.study_notes} />
+        <StudyNotesView notes={effectiveNotes} />
       ) : (
         <p className={styles.emptyNotes}>Læreren har ikke lagt til nøkkelpunkter for denne episoden.</p>
       )}
@@ -1124,6 +1176,16 @@ function PlayerSurface({
                 <div className={styles.actionRow}>
                   <button
                     type="button"
+                    className={styles.raiseHandBtn}
+                    onClick={() => {
+                      if (isPlaying) controlsRef.current.pause();
+                      setSideTab("ask");
+                    }}
+                  >
+                    <Hand size={16} /> Rekk opp hånda
+                  </button>
+                  <button
+                    type="button"
                     className={`${styles.complete}${completed ? ` ${styles.completeDone}` : ""}`}
                     onClick={() => toggleCompleted(episode.id)}
                     aria-pressed={completed}
@@ -1146,7 +1208,22 @@ function PlayerSurface({
               </div>
 
               <div className={styles.secondaryPane}>
-                <div className={styles.tabs} role="tablist" aria-label="Detaljer og kø">
+                <AdaptationBar
+                  episode={episode}
+                  variant={adaptedVariant}
+                  onVariantChange={setAdaptedVariant}
+                />
+                <div className={styles.tabs} role="tablist" aria-label="Detaljer, tekst, spørsmål og kø">
+                  {hasTranscript && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={sideTab === "transcript"}
+                      onClick={() => setSideTab("transcript")}
+                    >
+                      <FileText size={14} /> Tekst
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="tab"
@@ -1158,13 +1235,45 @@ function PlayerSurface({
                   <button
                     type="button"
                     role="tab"
+                    aria-selected={sideTab === "ask"}
+                    onClick={() => {
+                      if (isPlaying) controlsRef.current.pause();
+                      setSideTab("ask");
+                    }}
+                  >
+                    <Hand size={14} /> Spør
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
                     aria-selected={sideTab === "queue"}
                     onClick={() => setSideTab("queue")}
                   >
-                    <ListMusic size={15} /> Episodekø ({orderedItems.length})
+                    <ListMusic size={14} /> Kø ({orderedItems.length})
                   </button>
                 </div>
-                {sideTab === "notes" ? notesPanel : queuePanel}
+                {sideTab === "transcript" && hasTranscript ? (
+                  <TranscriptPanel
+                    segments={effectiveTranscript}
+                    position={displayedPosition}
+                    onSeek={(sec) => {
+                      commitSeek(sec);
+                      if (!isPlaying && episode.media_type !== "embed") attemptPlay(true);
+                    }}
+                    isAdapted={isAdapted}
+                  />
+                ) : sideTab === "ask" ? (
+                  <RaiseHandPanel
+                    episode={episode}
+                    position={displayedPosition}
+                    isPlaying={isPlaying}
+                    onResume={() => attemptPlay(true)}
+                  />
+                ) : sideTab === "queue" ? (
+                  queuePanel
+                ) : (
+                  notesPanel
+                )}
               </div>
             </div>
           </div>

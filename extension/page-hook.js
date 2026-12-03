@@ -3,7 +3,17 @@
   window.__lytteromNlmHooked = true;
 
   const capturedBlobs = new Map();
+  const MAX_CAPTURED_BLOBS = 12;
   let seq = 0;
+
+  function storeBlob(url, entry) {
+    capturedBlobs.set(url, entry);
+    while (capturedBlobs.size > MAX_CAPTURED_BLOBS) {
+      const oldestKey = capturedBlobs.keys().next().value;
+      if (oldestKey === undefined) break;
+      capturedBlobs.delete(oldestKey);
+    }
+  }
 
   function notify(payload) {
     window.postMessage({ source: "lytterom-nlm-hook", ...payload }, "*");
@@ -19,7 +29,7 @@
         const isMedia = mime.startsWith("audio/") || mime.startsWith("video/") || (mime === "" && obj.size > 150000);
         if (isMedia) {
           const id = `blob-${++seq}`;
-          capturedBlobs.set(url, { id, blob: obj, mime: mime || "audio/wav", size: obj.size });
+          storeBlob(url, { id, blob: obj, mime: mime || "audio/wav", size: obj.size });
           notify({
             type: "MEDIA_CAPTURED",
             item: {

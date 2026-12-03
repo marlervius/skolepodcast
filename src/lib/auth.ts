@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
-import { courseOwner, getTeacher } from "./db";
+import { checkPersistentRateLimit, courseOwner, getTeacher } from "./db";
 import type { Teacher } from "./types";
 
 export const SESSION_COOKIE = "lytterom_session";
@@ -24,22 +24,51 @@ function sign(payload: string) {
   return createHmac("sha256", secret()).update(payload).digest("base64url");
 }
 
-export function createSessionToken(teacherId: string) {
+/**
+ * Lager et signert sesjonstoken med versjonsnummer (`v2.<teacherId>.<tokenVersion>.<expires>.<sig>`).
+ * Når læreren bytter passord eller logger ut alle enheter økes `token_version` i databasen,
+ * slik at alle gamle tokens umiddelbart blir ugyldige.
+ */
+export function createSessionToken(teacherId: string, tokenVersion = 1) {
   const expires = Date.now() + SESSION_DAYS * 86_400_000;
-  const payload = `${teacherId}.${expires}`;
+  const payload = `v2.${teacherId}.${tokenVersion}.${expires}`;
   return `${payload}.${sign(payload)}`;
 }
 
-export function readSessionToken(token: string | undefined): string | null {
+export type ParsedSession = {
+  teacherId: string;
+  tokenVersion: number;
+};
+
+export function parseSessionToken(token: string | undefined): ParsedSession | null {
   if (!token) return null;
   const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  const [teacherId, expires, signature] = parts;
-  const expected = Buffer.from(sign(`${teacherId}.${expires}`));
-  const actual = Buffer.from(signature);
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
-  if (!(Number(expires) > Date.now())) return null;
-  return teacherId;
+  // v2-format: v2.<teacherId>.<tokenVersion>.<expires>.<signature>
+  if (parts.length === 5 && parts[0] === "v2") {
+    const [, teacherId, versionStr, expires, signature] = parts;
+    const payload = `v2.${teacherId}.${versionStr}.${expires}`;
+    const expected = Buffer.from(sign(payload));
+    const actual = Buffer.from(signature);
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+    if (!(Number(expires) > Date.now())) return null;
+    const tokenVersion = Number(versionStr);
+    if (!Number.isInteger(tokenVersion) || tokenVersion < 1) return null;
+    return { teacherId, tokenVersion };
+  }
+  // Bakoverkompatibelt v1-format: <teacherId>.<expires>.<signature> (gyldig kun for token_version === 1)
+  if (parts.length === 3) {
+    const [teacherId, expires, signature] = parts;
+    const expected = Buffer.from(sign(`${teacherId}.${expires}`));
+    const actual = Buffer.from(signature);
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+    if (!(Number(expires) > Date.now())) return null;
+    return { teacherId, tokenVersion: 1 };
+  }
+  return null;
+}
+
+export function readSessionToken(token: string | undefined): string | null {
+  return parseSessionToken(token)?.teacherId ?? null;
 }
 
 function isTrustedCookieContext(reqHeaders: Headers): boolean {
@@ -63,24 +92,32 @@ function isTrustedCookieContext(reqHeaders: Headers): boolean {
   }
 }
 
+async function resolveTeacherFromToken(token: string | undefined): Promise<Teacher | null> {
+  const parsed = parseSessionToken(token);
+  if (!parsed) return null;
+  const teacher = await getTeacher(parsed.teacherId);
+  if (!teacher) return null;
+  const currentVersion = teacher.token_version ?? 1;
+  if (parsed.tokenVersion !== currentVersion) return null;
+  return teacher;
+}
+
 export async function currentTeacher(): Promise<Teacher | null> {
   const reqHeaders = await headers();
   const authHeader = reqHeaders.get("authorization");
   if (authHeader?.startsWith("Bearer ")) {
-    const id = readSessionToken(authHeader.slice(7).trim());
-    return id ? await getTeacher(id) : null;
+    return resolveTeacherFromToken(authHeader.slice(7).trim());
   }
 
   if (!isTrustedCookieContext(reqHeaders)) return null;
 
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
-  const id = readSessionToken(token);
-  return id ? await getTeacher(id) : null;
+  return resolveTeacherFromToken(token);
 }
 
-export function setSessionCookie(response: NextResponse, teacherId: string) {
-  response.cookies.set(SESSION_COOKIE, createSessionToken(teacherId), {
+export function setSessionCookie(response: NextResponse, teacherId: string, tokenVersion = 1) {
+  response.cookies.set(SESSION_COOKIE, createSessionToken(teacherId, tokenVersion), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -101,7 +138,7 @@ export function clearSessionCookie(response: NextResponse) {
   return response;
 }
 
-/* ---------- Begrensning av innloggingsforsøk ---------- */
+/* ---------- Begrensning av forsøk (persistent i Supabase + minne-reserve) ---------- */
 
 const attempts = new Map<string, { count: number; reset: number }>();
 
@@ -110,10 +147,12 @@ export function clientIp(request: Request) {
   return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "ukjent";
 }
 
-/**
- * Stopper gjentatte forsøk (f.eks. passordgjetting) fra samme nøkkel.
- * Telleren ligger i minnet til serverinstansen, så den er en bremse og ikke en garanti på Vercel.
- */
+function throwRateLimit(retryAfterMs: number): never {
+  const minutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));
+  throw new HttpError(429, `For mange forsøk. Vent ${minutes} ${minutes === 1 ? "minutt" : "minutter"} og prøv igjen.`);
+}
+
+/** Synkron minne-begrenser (reserve dersom Supabase-funksjonen ikke er kjørt ennå). */
 export function limitAttempts(key: string, max: number, windowMs: number) {
   const now = Date.now();
   if (attempts.size > 5000) for (const [k, v] of attempts) if (v.reset <= now) attempts.delete(k);
@@ -124,9 +163,21 @@ export function limitAttempts(key: string, max: number, windowMs: number) {
   }
   entry.count++;
   if (entry.count > max) {
-    const minutes = Math.ceil((entry.reset - now) / 60_000);
-    throw new HttpError(429, `For mange forsøk. Vent ${minutes} ${minutes === 1 ? "minutt" : "minutter"} og prøv igjen.`);
+    throwRateLimit(entry.reset - now);
   }
+}
+
+/**
+ * Persistent rate-limiting på tvers av alle serverless-instanser via Supabase.
+ * Faller smidig tilbake til minne-begrenseren dersom `rate_limits`-tabellen ennå ikke er opprettet.
+ */
+export async function limitAttemptsPersistent(key: string, max: number, windowMs: number) {
+  const persistent = await checkPersistentRateLimit(key, max, windowMs);
+  if (persistent) {
+    if (!persistent.allowed) throwRateLimit(persistent.retryAfterMs);
+    return;
+  }
+  limitAttempts(key, max, windowMs);
 }
 
 /* ---------- Felles hjelpere for API-rutene ---------- */

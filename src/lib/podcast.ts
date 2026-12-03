@@ -1,3 +1,5 @@
+import type { TranscriptSegment } from "./types";
+
 export type PodcastFormat = "dialogue" | "solo";
 export type PodcastLanguage = "nb" | "nn" | "en";
 export type PodcastLength = "short" | "medium" | "long";
@@ -369,3 +371,74 @@ export function formatAcademicOverviewText(title: string, overview: PodcastAcade
   }
   return lines.join("\n").trim();
 }
+
+/**
+ * Beregner synkroniserte tidsstempler (start_sec / end_sec) for hver replikk ut fra den faktiske
+ * lydlengden til hver genererte PCM-bolk (16-bit mono) og pausen mellom bolkene.
+ */
+export function buildTimedTranscript(
+  chunks: TtsTurnInput[][],
+  chunkByteLengths: number[],
+  sampleRate: number,
+  pauseMs: number,
+  hostAName: string,
+  hostBName: string,
+): TranscriptSegment[] {
+  const segments: TranscriptSegment[] = [];
+  const bytesPerSecond = Math.max(1, sampleRate * 2);
+  let cursor = 0;
+
+  for (let i = 0; i < chunks.length; i++) {
+    const chunkTurns = chunks[i] ?? [];
+    const chunkBytes = Math.max(0, chunkByteLengths[i] ?? 0);
+    const chunkDuration = chunkBytes / bytesPerSecond;
+
+    if (chunkTurns.length > 0) {
+      const weights = chunkTurns.map((t) => Math.max(12, t.text.trim().length));
+      const totalWeight = weights.reduce((sum, w) => sum + w, 0) || 1;
+      let innerCursor = cursor;
+
+      for (let j = 0; j < chunkTurns.length; j++) {
+        const turn = chunkTurns[j];
+        const sliceDur = (weights[j] / totalWeight) * chunkDuration;
+        const startSec = Math.round(innerCursor * 10) / 10;
+        innerCursor += sliceDur;
+        const endSec = Math.round(innerCursor * 10) / 10;
+        segments.push({
+          index: segments.length + 1,
+          speaker: turn.speaker,
+          speaker_name: turn.speaker === "B" ? hostBName : hostAName,
+          text: turn.text.trim(),
+          start_sec: startSec,
+          end_sec: Math.max(startSec, endSec),
+        });
+      }
+    }
+
+    cursor += chunkDuration;
+    if (i < chunks.length - 1 && pauseMs > 0) {
+      cursor += pauseMs / 1000;
+    }
+  }
+
+  return segments;
+}
+
+export type AdaptationLanguage = "nb" | "nn" | "en" | "uk" | "ar" | "pl" | "so";
+export type AdaptationMode = "standard" | "simple" | "summary";
+
+export const ADAPTATION_LANGUAGES: ReadonlyArray<{ id: AdaptationLanguage; label: string; promptName: string }> = [
+  { id: "nb", label: "Norsk (bokmål)", promptName: "norsk bokmål" },
+  { id: "nn", label: "Norsk (nynorsk)", promptName: "norsk nynorsk" },
+  { id: "en", label: "Engelsk", promptName: "English" },
+  { id: "uk", label: "Ukrainsk (Українська)", promptName: "Ukrainian (keeping key Norwegian subject terms in parentheses)" },
+  { id: "ar", label: "Arabisk (العربية)", promptName: "Arabic (keeping key Norwegian subject terms in parentheses)" },
+  { id: "pl", label: "Polsk (Polski)", promptName: "Polish (keeping key Norwegian subject terms in parentheses)" },
+  { id: "so", label: "Somali (Soomaali)", promptName: "Somali (keeping key Norwegian subject terms in parentheses)" },
+] as const;
+
+export const ADAPTATION_MODES: ReadonlyArray<{ id: AdaptationMode; label: string; hint: string }> = [
+  { id: "standard", label: "Vanlig nivå", hint: "Beholder dybden og fagbegrepene i episoden" },
+  { id: "simple", label: "Forklar enklere", hint: "Kortere setninger, enklere språk og forklaring av fagord" },
+  { id: "summary", label: "2-min oppsummering", hint: "Det aller viktigste før prøve eller eksamen" },
+] as const;

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { currentTeacher, handle, HttpError, readJson, requireCourseOwner, text } from "@/lib/auth";
 import { createEpisode, getTopic } from "@/lib/db";
 import { confirmUpload, discardUpload } from "@/lib/storage";
-import { parseEmbedUrl } from "@/lib/types";
+import { parseEmbedUrl, sanitizeTranscript } from "@/lib/types";
 
 async function checkTarget(courseId: string, topicId: string) {
   if (!courseId || !topicId) throw new HttpError(400, "Velg fagrom og kapittel.");
@@ -15,7 +15,15 @@ async function checkTarget(courseId: string, topicId: string) {
 function details(source: Record<string, unknown>) {
   const title = text(source.title, 140);
   if (!title) throw new HttpError(400, "Episoden trenger en tittel.");
-  return { title, description: text(source.description, 1600), study_notes: text(source.study_notes, 8000) };
+  const transcript = sanitizeTranscript(source.transcript);
+  const sourceContext = text(source.source_context, 24_000);
+  return {
+    title,
+    description: text(source.description, 1600),
+    study_notes: text(source.study_notes, 8000),
+    ...(transcript.length ? { transcript } : {}),
+    ...(sourceContext ? { source_context: sourceContext } : {}),
+  };
 }
 
 /**

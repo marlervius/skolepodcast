@@ -1,4 +1,4 @@
-import { handle, HttpError, limitAttempts, readJson, requireTeacher, text } from "@/lib/auth";
+import { handle, HttpError, limitAttemptsPersistent, readJson, requireTeacher, text } from "@/lib/auth";
 import { geminiClient, isTransientGeminiError, mapGeminiError } from "@/lib/gemini";
 import {
   MAX_TTS_REQUEST_CHARS,
@@ -28,7 +28,7 @@ type ValidatedTurn = {
 export async function POST(request: Request) {
   return handle(async () => {
     const teacher = await requireTeacher();
-    limitAttempts(`podcast-tts:${teacher.id}`, 160, 60 * 60_000);
+    await limitAttemptsPersistent(`podcast-tts:${teacher.id}`, 160, 60 * 60_000);
 
     const body = await readJson(request);
     const format: PodcastFormat = body.format === "solo" ? "solo" : "dialogue";

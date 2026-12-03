@@ -11,3 +11,8 @@ next-env.d.ts
 
 # Lokal database, hemmelig nøkkel og opplastede filer
 data/
+
+# Xcode-bygg og arbeidsområde
+ios/build/
+ios/*.xcodeproj/project.xcworkspace/
+ios/*.xcodeproj/xcuserdata/

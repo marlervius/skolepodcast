@@ -4,8 +4,33 @@ export type Teacher = {
   id: string;
   name: string;
   email: string;
+  token_version?: number;
   created_at?: string;
 };
+
+export type TranscriptSegment = {
+  index: number;
+  speaker: "A" | "B";
+  speaker_name?: string;
+  text: string;
+  start_sec: number;
+  end_sec: number;
+};
+
+export type EpisodeVariant = {
+  id?: string;
+  episode_id: string;
+  variant_key: string;
+  language: string;
+  mode: "standard" | "simple" | "summary";
+  title: string;
+  description: string;
+  study_notes: string;
+  transcript: TranscriptSegment[];
+  created_at?: string;
+};
+
+export type EpisodeEventType = "play" | "complete" | "rewind" | "question";
 
 export type Episode = {
   id: string;
@@ -14,6 +39,8 @@ export type Episode = {
   title: string;
   description: string;
   study_notes: string;
+  transcript?: TranscriptSegment[];
+  source_context?: string;
   media_type: MediaType;
   media_url: string;
   embed_url: string;
@@ -100,12 +127,46 @@ export function parseEmbedUrl(input: string): string | null {
   return null;
 }
 
+export function sanitizeTranscript(raw: unknown): TranscriptSegment[] {
+  if (!Array.isArray(raw)) return [];
+  const out: TranscriptSegment[] = [];
+  for (let i = 0; i < raw.length && out.length < 120; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const text = typeof rec.text === "string" ? rec.text.trim().slice(0, 2000) : "";
+    if (!text) continue;
+    const speaker: "A" | "B" = rec.speaker === "B" ? "B" : "A";
+    const speakerName = typeof rec.speaker_name === "string" ? rec.speaker_name.trim().slice(0, 40) : "";
+    const startSec = Math.max(0, Math.min(86_400, Number(rec.start_sec) || 0));
+    const endSec = Math.max(startSec, Math.min(86_400, Number(rec.end_sec) || startSec));
+    out.push({
+      index: out.length + 1,
+      speaker,
+      ...(speakerName ? { speaker_name: speakerName } : {}),
+      text,
+      start_sec: Math.round(startSec * 10) / 10,
+      end_sec: Math.round(endSec * 10) / 10,
+    });
+  }
+  return out;
+}
+
 export function toPublicCourse<T extends CourseSummary>(course: T): T {
   const clean: T = { ...course, teacher_id: "" };
   delete clean.notebook_url;
   if ("topics" in clean && Array.isArray((clean as unknown as Course).topics)) {
     (clean as unknown as Course).topics = (clean as unknown as Course).topics.map((topic) => {
-      const cleanTopic = { ...topic };
+      const cleanTopic = {
+        ...topic,
+        episodes: Array.isArray(topic.episodes)
+          ? topic.episodes.map((ep) => {
+              const cleanEp = { ...ep };
+              delete cleanEp.source_context;
+              return cleanEp;
+            })
+          : [],
+      };
       delete cleanTopic.notebook_url;
       return cleanTopic;
     });

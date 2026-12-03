@@ -4,13 +4,13 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  ArrowDown, ArrowUp, BookOpen, ExternalLink, Eye, FileAudio, FileVideo, Headphones, LoaderCircle, LogOut, Mic, Pencil,
+  ArrowDown, ArrowUp, BarChart3, BookOpen, ExternalLink, Eye, FileAudio, FileVideo, Headphones, KeyRound, LoaderCircle, LogOut, Mic, Pencil,
   QrCode, Sparkles, Trash2, UploadCloud, Youtube,
 } from "lucide-react";
 import { ACCEPTED_MEDIA_FILES, MEDIA_EXTENSION_REGEX } from "@/lib/media";
 import type { Course, CourseSummary, Episode, Teacher, Topic } from "@/lib/types";
 import { durationLabel, messageFrom, studioJson, studioRequest } from "./api";
-import { AddButton, CourseDialog, DeleteDialog, EpisodeDialog, PreviewDialog, ShareDialog, TopicDialog } from "./StudioDialogs";
+import { AccountDialog, AddButton, CourseDialog, DeleteDialog, EpisodeDialog, PreviewDialog, ShareDialog, TopicDialog } from "./StudioDialogs";
 import { StudioModal } from "./StudioModal";
 
 function LazyModalFallback({ close }: { close: () => void }) {
@@ -35,6 +35,10 @@ const NotebookToolkitDialog = dynamic(
   () => import("./NotebookDialogs").then((m) => m.NotebookToolkitDialog),
   { ssr: false, loading: () => <LazyModalFallback close={() => undefined} /> },
 );
+const InsightsDialog = dynamic(
+  () => import("./InsightsDialog").then((m) => m.InsightsDialog),
+  { ssr: false, loading: () => <LazyModalFallback close={() => undefined} /> },
+);
 
 type DialogState =
   | { kind: "course"; course?: Course }
@@ -43,6 +47,8 @@ type DialogState =
   | { kind: "podcast"; topic?: Topic }
   | { kind: "batch"; topic: Topic; files: File[] }
   | { kind: "notebook"; topicId?: string }
+  | { kind: "insights" }
+  | { kind: "account" }
   | { kind: "share" }
   | { kind: "preview"; episode: Episode }
   | { kind: "delete"; title: string; detail: string; target: "fagrom" | "kapittel" | "episode"; endpoint: string };
@@ -229,6 +235,7 @@ function Studio({ teacher, maxUploadMb, geminiConfigured, onLogout }: { teacher:
         <div className="studio-teacher">
           <span className="studio-avatar" aria-hidden="true">{teacher.name.slice(0, 1).toUpperCase()}</span>
           <div><strong>{teacher.name}</strong><small>{teacher.email}</small></div>
+          <button className="studio-icon-button" onClick={() => setDialog({ kind: "account" })} aria-label="Konto og sikkerhet" title="Konto og sikkerhet"><KeyRound size={17} /></button>
           <button className="studio-icon-button" onClick={logout} aria-label="Logg ut" title="Logg ut"><LogOut size={18} /></button>
         </div>
         <div className="studio-sidebar-head">
@@ -283,6 +290,7 @@ function Studio({ teacher, maxUploadMb, geminiConfigured, onLogout }: { teacher:
                 {course.topics.length > 0 && (
                   <button className="studio-button" onClick={() => setDialog({ kind: "podcast" })}><Mic size={16} /> Lag podkast</button>
                 )}
+                <button className="studio-button" onClick={() => setDialog({ kind: "insights" })}><BarChart3 size={16} /> Innsikt</button>
                 <button className="studio-button" onClick={() => setDialog({ kind: "notebook" })}><Sparkles size={16} /> NotebookLM</button>
                 <Link className="studio-button" href={`/fag/${encodeURIComponent(course.code)}`} target="_blank"><Eye size={17} /> Se som elev</Link>
                 <button className="studio-button" onClick={() => setDialog({ kind: "course", course })}><Pencil size={16} /> Rediger</button>
@@ -472,6 +480,8 @@ function Studio({ teacher, maxUploadMb, geminiConfigured, onLogout }: { teacher:
           onEditCourse={() => setDialog({ kind: "course", course })}
         />
       )}
+      {dialog?.kind === "insights" && course && <InsightsDialog course={course} close={close} />}
+      {dialog?.kind === "account" && <AccountDialog close={close} onLoggedOutAll={onLogout} />}
       {dialog?.kind === "share" && course && <ShareDialog course={course} close={close} />}
       {dialog?.kind === "preview" && <PreviewDialog episode={dialog.episode} close={close} />}
       {dialog?.kind === "delete" && <DeleteDialog title={dialog.title} detail={dialog.detail} kind={dialog.target} endpoint={dialog.endpoint} close={close} saved={saved} />}

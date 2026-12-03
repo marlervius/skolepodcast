@@ -2,6 +2,7 @@ import SwiftUI
 
 struct CourseScreen: View {
     @Environment(Library.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @Environment(Player.self) private var player
     @Environment(\.openURL) private var openURL
     let code: String
@@ -75,6 +76,13 @@ struct CourseScreen: View {
         Menu {
             ShareLink(item: AppConfig.courseWebURL(code: course.normalizedCode)) {
                 Label("Del faget", systemImage: "square.and.arrow.up")
+            }
+            if course.orderedEpisodes.contains(where: { $0.isPlayable && !downloads.isDownloaded($0.id) }) {
+                Button {
+                    Task { await downloads.downloadAll(in: course) }
+                } label: {
+                    Label("Last ned alle for offline", systemImage: "arrow.down.circle")
+                }
             }
             if library.isFollowing(course.code) {
                 Button(role: .destructive) {
@@ -243,6 +251,7 @@ struct CourseScreen: View {
 
 struct EpisodeRow: View {
     @Environment(Library.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @Environment(Player.self) private var player
     let episode: Episode
     let course: Course
@@ -322,6 +331,29 @@ struct EpisodeRow: View {
                     }
                     .foregroundStyle(done ? Theme.ok : Theme.muted)
                     .accessibilityAddTraits(done ? .isSelected : [])
+
+                    if episode.isPlayable {
+                        Spacer(minLength: 0)
+                        if downloads.isDownloading(episode.id) {
+                            ProgressView().controlSize(.small)
+                        } else if downloads.isDownloaded(episode.id) {
+                            Button {
+                                downloads.remove(episode)
+                            } label: {
+                                Label("Offline", systemImage: "arrow.down.circle.fill")
+                            }
+                            .foregroundStyle(Theme.ok)
+                            .accessibilityLabel("Fjern nedlastet fil for \(episode.title)")
+                        } else {
+                            Button {
+                                Task { await downloads.download(episode) }
+                            } label: {
+                                Label("Last ned", systemImage: "arrow.down.circle")
+                            }
+                            .foregroundStyle(Theme.muted)
+                            .accessibilityLabel("Last ned \(episode.title) for offline")
+                        }
+                    }
                 }
                 .font(.footnote.weight(.semibold))
                 .buttonStyle(.plain)

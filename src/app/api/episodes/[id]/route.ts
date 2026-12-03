@@ -3,7 +3,7 @@ import { currentTeacher, handle, HttpError, readJson, requireCourseOwner, text }
 import { deleteEpisode, getEpisode, getTopic, moveEpisode, updateEpisode, type EpisodeUpdate } from "@/lib/db";
 import { confirmUpload, deleteMedia, discardUpload } from "@/lib/storage";
 import { publicMediaPrefix } from "@/lib/supabase";
-import { parseEmbedUrl } from "@/lib/types";
+import { parseEmbedUrl, sanitizeTranscript } from "@/lib/types";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -46,6 +46,8 @@ export async function PATCH(request: Request, { params }: Context) {
       }
       if (body.description !== undefined) input.description = text(body.description, 1600);
       if (body.study_notes !== undefined) input.study_notes = text(body.study_notes, 8000);
+      if (body.transcript !== undefined) input.transcript = sanitizeTranscript(body.transcript);
+      if (body.source_context !== undefined) input.source_context = text(body.source_context, 24_000);
       if (body.topic_id !== undefined) {
         const topic = await getTopic(text(body.topic_id, 64));
         if (!topic || topic.course_id !== episode.course_id) throw new HttpError(400, "Kapittelet hører ikke til dette fagrommet.");

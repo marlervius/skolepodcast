@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { handle, HttpError, limitAttempts, readJson, requireCourseOwner, text } from "@/lib/auth";
+import { handle, HttpError, limitAttemptsPersistent, readJson, requireCourseOwner, text } from "@/lib/auth";
 import { getCourse, getTopic } from "@/lib/db";
 import { geminiClient, isTransientGeminiError, mapGeminiError } from "@/lib/gemini";
 import {
@@ -301,7 +301,7 @@ export async function POST(request: Request) {
     if (!courseId) throw new HttpError(400, "Velg et fagrom først.");
 
     const teacher = await requireCourseOwner(courseId);
-    limitAttempts(`podcast-script:${teacher.id}`, 35, 60 * 60_000);
+    await limitAttemptsPersistent(`podcast-script:${teacher.id}`, 35, 60 * 60_000);
 
     const reviewOnly = body.review_only === true;
     const correction = text(body.correction, 1000);

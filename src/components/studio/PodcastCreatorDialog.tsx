@@ -7,6 +7,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pauseMainPlayer } from "@/lib/media";
 import {
+  buildTimedTranscript,
   chunkPodcastTurns,
   estimateDurationSeconds,
   MAX_SOURCE_CHARS,
@@ -30,7 +31,7 @@ import {
   type PodcastStyle,
   type PodcastTurn,
 } from "@/lib/podcast";
-import type { Course, Topic } from "@/lib/types";
+import type { Course, Topic, TranscriptSegment } from "@/lib/types";
 import { AcademicOverviewPanel } from "./AcademicOverviewPanel";
 import { durationLabel, messageFrom, studioJson, studioRequest, uploadMedia } from "./api";
 import { compressAudioForUpload, formatBytes, pcmChunksToWavFile } from "./audioCompress";
@@ -44,6 +45,7 @@ type GeneratedAudio = {
   durationSeconds: number;
   originalBytes: number;
   compressed: boolean;
+  transcript: TranscriptSegment[];
 };
 
 const VOICE_SAMPLES: Record<PodcastLanguage, string> = {
@@ -175,20 +177,54 @@ export function PodcastCreatorDialog({
     if (next === "dialogue" && hostAName === "Forteller") setHostAName("Nora");
   }
 
-  async function loadTextFile(file: File) {
+  async function loadSourceFile(file: File) {
     setError("");
-    if (file.size > 1_000_000) {
-      setError("Tekstfilen er for stor (maks 1 MB).");
+    const isPlainText = /\.(txt|md|markdown)$/i.test(file.name) || file.type.startsWith("text/");
+    if (isPlainText) {
+      if (file.size > 1_000_000) {
+        setError("Tekstfilen er for stor (maks 1 MB).");
+        return;
+      }
+      try {
+        const content = await file.text();
+        setSourceText(content.slice(0, MAX_SOURCE_CHARS));
+        if (!title.trim()) {
+          setTitle(file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 120));
+        }
+      } catch {
+        setError("Kunne ikke lese tekstfilen.");
+      }
       return;
     }
+
+    if (file.size > 4 * 1024 * 1024) {
+      setError("Dokument- eller bildefilen er for stor (maks 4 MB).");
+      return;
+    }
+
+    setBusyMode("script");
+    setStatusLabel(`Leser innhold fra ${file.name} med Gemini …`);
     try {
-      const content = await file.text();
-      setSourceText(content.slice(0, MAX_SOURCE_CHARS));
-      if (!title.trim()) {
-        setTitle(file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 120));
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/studio/podcast/extract", { method: "POST", body: form, cache: "no-store" });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.error || "Kunne ikke lese innhold fra filen.");
       }
-    } catch {
-      setError("Kunne ikke lese tekstfilen.");
+      if (typeof data?.text === "string" && data.text.trim()) {
+        setSourceText((prev) =>
+          prev.trim() ? `${prev.trim()}\n\n${data.text.trim()}`.slice(0, MAX_SOURCE_CHARS) : data.text.slice(0, MAX_SOURCE_CHARS),
+        );
+      }
+      if (!title.trim() && typeof data?.suggested_title === "string" && data.suggested_title) {
+        setTitle(data.suggested_title);
+      }
+    } catch (failure) {
+      setError(messageFrom(failure));
+    } finally {
+      setBusyMode("idle");
+      setStatusLabel("");
     }
   }
 
@@ -516,12 +552,22 @@ export function PodcastCreatorDialog({
         pcmBuffers.reduce((sum, b) => sum + b.byteLength, 0) / (sampleRate * 2),
       );
 
+      const timedTranscript = buildTimedTranscript(
+        chunks,
+        pcmBuffers.map((b) => b.byteLength),
+        sampleRate,
+        220,
+        hostAName.trim() || (format === "solo" ? "Forteller" : "Vert 1"),
+        hostBName.trim() || "Vert 2",
+      );
+
       replaceGenerated({
         file: compressed.file,
         url,
         durationSeconds: compressed.durationSeconds || fallbackDuration,
         originalBytes: compressed.originalBytes,
         compressed: compressed.compressed,
+        transcript: timedTranscript,
       });
 
       setProgress(100);
@@ -567,6 +613,8 @@ export function PodcastCreatorDialog({
           title: title.trim(),
           description: description.trim(),
           study_notes: studyNotes.trim(),
+          transcript: generated.transcript,
+          source_context: sourceText.trim(),
           upload_path: uploadPath,
           duration_seconds: generated.durationSeconds,
         }),
@@ -767,10 +815,10 @@ export function PodcastCreatorDialog({
                   hidden
                   ref={textPickerRef}
                   type="file"
-                  accept=".txt,.md,.markdown"
+                  accept=".txt,.md,.markdown,.pdf,.pptx,.ppt,.docx,.doc,.png,.jpg,.jpeg,.webp,.heic"
                   onChange={(e) => {
                     const selected = e.currentTarget.files?.[0];
-                    if (selected) void loadTextFile(selected);
+                    if (selected) void loadSourceFile(selected);
                     e.currentTarget.value = "";
                   }}
                 />
@@ -780,7 +828,7 @@ export function PodcastCreatorDialog({
                   disabled={busy}
                   onClick={() => textPickerRef.current?.click()}
                 >
-                  <FileText size={14} /> Last inn .txt / .md
+                  <FileText size={14} /> Importer PDF / PPTX / bilde / tekst
                 </button>
               </div>
               <textarea
