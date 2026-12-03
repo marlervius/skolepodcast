@@ -42,6 +42,7 @@ export async function PATCH(request: Request, { params }: Context) {
       input.notebook_url = notebookUrl;
     }
     if (body.accent_color !== undefined && isCourseColor(body.accent_color)) input.accent_color = String(body.accent_color);
+    if (body.allow_live_voice !== undefined) input.allow_live_voice = Boolean(body.allow_live_voice);
     if (body.code !== undefined) {
       const code = normalizeCode(body.code);
       if (code.length < 3) throw new HttpError(400, "Klassekoden må ha minst 3 tegn.");

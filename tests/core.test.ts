@@ -20,6 +20,7 @@ import {
 } from "../src/lib/podcast.ts";
 import { buildCourseRssFeed, escapeXml } from "../src/lib/rss.ts";
 import { muxAacToM4a, pcmChunksToWavFile } from "../src/components/studio/audioCompress.ts";
+import { base64ToBytes, bytesToBase64, float32ToPcm16, pcm16ToFloat32 } from "../src/lib/liveClient.ts";
 
 describe("password hashing (scrypt)", () => {
   it("hashes and verifies passwords safely", async () => {
@@ -238,5 +239,23 @@ describe("audio muxing (WAV & faststart M4A)", () => {
     assert.ok(ftypIdx >= 0, "missing ftyp box");
     assert.ok(moovIdx > ftypIdx, "missing moov box");
     assert.ok(mdatIdx > moovIdx, "moov must precede mdat for faststart seeking");
+  });
+});
+
+describe("Gemini Live PCM & base64 audio utilities", () => {
+  it("downsamples 48kHz Float32 to 16kHz PCM16 and round-trips to Float32", () => {
+    const input = new Float32Array(480); // 10 ms at 48 kHz
+    for (let i = 0; i < input.length; i++) input[i] = Math.sin((i / 48) * Math.PI * 2) * 0.5;
+    const pcm16 = float32ToPcm16(input, 48_000, 16_000);
+    assert.equal(pcm16.length, 160); // 10 ms at 16 kHz
+
+    const bytes = new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength);
+    const b64 = bytesToBase64(bytes);
+    const decodedBytes = base64ToBytes(b64);
+    assert.equal(decodedBytes.byteLength, bytes.byteLength);
+
+    const floats = pcm16ToFloat32(decodedBytes);
+    assert.equal(floats.length, 160);
+    assert.ok(floats.every((v) => v >= -1 && v <= 1));
   });
 });

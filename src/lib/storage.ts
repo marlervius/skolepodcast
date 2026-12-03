@@ -77,3 +77,29 @@ export async function discardUpload(teacherId: string, path: string) {
   if (!match || match[1] !== teacherId) return;
   await supabase().storage.from(MEDIA_BUCKET).remove([path]);
 }
+
+const DUB_PATH = /^dubs\/([a-zA-Z0-9-]{1,64})\/([a-z0-9_-]{2,32})(\.(?:m4a|wav))$/;
+
+/** Lager en tidsbegrenset opplastingslenke for en cachet dubbet lydvariant (lagres under dubs/<episodeId>/). */
+export async function createDubUpload(episodeId: string, variantKey: string, extension: ".m4a" | ".wav" = ".m4a") {
+  const safeEp = episodeId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64);
+  const safeKey = variantKey.toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 32);
+  if (!safeEp || !safeKey) throw new HttpError(400, "Ugyldig dubbing-nøkkel.");
+  const path = `dubs/${safeEp}/${safeKey}${extension}`;
+  const signed = check(await supabase().storage.from(MEDIA_BUCKET).createSignedUploadUrl(path, { upsert: true }));
+  const contentType = extension === ".wav" ? "audio/wav" : "audio/mp4";
+  return { upload_url: signed.signedUrl, upload_path: path, content_type: contentType };
+}
+
+/** Bekrefter at en dubbet lydfil er lastet opp for riktig episode/variant og returnerer den offentlige CDN-adressen. */
+export async function confirmDubUpload(episodeId: string, variantKey: string, path: string) {
+  const match = path.match(DUB_PATH);
+  const safeEp = episodeId.replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64);
+  const safeKey = variantKey.toLowerCase().replace(/[^a-z0-9_-]/g, "_").slice(0, 32);
+  if (!match || match[1] !== safeEp || match[2] !== safeKey) {
+    throw new HttpError(400, "Ugyldig dubbing-fil.");
+  }
+  const exists = check(await supabase().storage.from(MEDIA_BUCKET).exists(path));
+  if (!exists) throw new HttpError(400, "Fant ikke den opplastede lydfilen.");
+  return publicMediaPrefix() + path;
+}

@@ -1,13 +1,30 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, type CreateAuthTokenConfig } from "@google/genai";
 import { HttpError } from "./auth";
 
 /**
- * Hjelper for Google Gemini API (manusgenerering + Gemini 3.8 TTS).
+ * Hjelper for Google Gemini API (manusgenerering, Gemini 3.8 TTS og Gemini Live / Live Translate).
  * Leser kun GEMINI_API_KEY på serveren.
  */
 
+export const GEMINI_LIVE_MODEL = process.env.GEMINI_LIVE_MODEL?.trim() || "gemini-3.8-live";
+export const GEMINI_LIVE_TRANSLATE_MODEL =
+  process.env.GEMINI_LIVE_TRANSLATE_MODEL?.trim() || "gemini-3.5-live-translate-preview";
+
 export function isGeminiConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim());
+}
+
+/**
+ * Utsteder et kortlevd engangstoken (ephemeral token) over v1beta som lar nettleseren
+ * koble direkte til Gemini Live API over WebSocket uten å eksponere GEMINI_API_KEY.
+ */
+export async function createLiveEphemeralToken(config: CreateAuthTokenConfig): Promise<string> {
+  const client = geminiClient("v1beta");
+  const token = await client.authTokens.create({ config });
+  if (!token?.name) {
+    throw new HttpError(502, "Kunne ikke opprette midlertidig tilkobling til Gemini Live.");
+  }
+  return token.name;
 }
 
 function getApiKey(): string {

@@ -26,6 +26,7 @@ create table if not exists public.courses (
   code text not null unique,
   accent_color text not null default '#C0563B',
   notebook_url text not null default '',
+  allow_live_voice boolean not null default true,
   created_at timestamptz not null default now()
 );
 
@@ -40,6 +41,7 @@ create table if not exists public.topics (
 );
 
 alter table public.courses add column if not exists notebook_url text not null default '';
+alter table public.courses add column if not exists allow_live_voice boolean not null default true;
 alter table public.topics add column if not exists notebook_url text not null default '';
 
 create table if not exists public.episodes (
@@ -73,9 +75,12 @@ create table if not exists public.episode_variants (
   description text not null default '',
   study_notes text not null default '',
   transcript jsonb not null default '[]'::jsonb,
+  audio_url text not null default '',
   created_at timestamptz not null default now(),
   unique (episode_id, variant_key)
 );
+
+alter table public.episode_variants add column if not exists audio_url text not null default '';
 
 -- Anonym klasseromsinnsikt (lyttetall, fullføringer, tilbakespolings-heatmap og anonyme spørsmålstidspunkter).
 -- Lagrer ALDRI elev-ID, IP-adresse, cookies eller personopplysninger.
@@ -157,7 +162,8 @@ select c.id, c.teacher_id, t.name as teacher_name, c.title, c.subject, c.class_l
        c.code, c.accent_color, c.created_at,
        (select count(*) from public.episodes e where e.course_id = c.id)::int as episode_count,
        (select count(*) from public.topics tp where tp.course_id = c.id)::int as topic_count,
-       c.notebook_url
+       c.notebook_url,
+       c.allow_live_voice
 from public.courses c join public.teachers t on t.id = c.teacher_id;
 
 -- Lyd og video. Bucketen er offentlig for lesing, så elevene kan strømme filene.

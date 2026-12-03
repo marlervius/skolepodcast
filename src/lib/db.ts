@@ -277,6 +277,7 @@ export type CourseInput = {
   code: string;
   accent_color: string;
   notebook_url?: string;
+  allow_live_voice?: boolean;
 };
 
 export async function createCourse(teacherId: string, input: CourseInput, firstTopicTitle: string) {
@@ -499,6 +500,23 @@ export async function saveEpisodeVariant(variant: Omit<EpisodeVariant, "id" | "c
     return row;
   }
   return check(res) as EpisodeVariant;
+}
+
+export async function updateEpisodeVariantAudio(
+  episodeId: string,
+  variantKey: string,
+  audioUrl: string,
+): Promise<EpisodeVariant | null> {
+  const client = await db();
+  const res = await client
+    .from("episode_variants")
+    .update({ audio_url: audioUrl })
+    .eq("episode_id", episodeId)
+    .eq("variant_key", variantKey)
+    .select("*")
+    .maybeSingle();
+  if (isMissingRelationOrFn(res.error) || isMissingColumn(res.error, /audio_url/i)) return null;
+  return check(res) as EpisodeVariant | null;
 }
 
 export async function deleteEpisodeVariants(episodeId: string): Promise<void> {

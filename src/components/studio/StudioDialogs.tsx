@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BookOpen, Check, Copy, ExternalLink, FileAudio, FileVideo, KeyRound, Link2, LoaderCircle,
+  BookOpen, Check, Copy, ExternalLink, FileAudio, FileVideo, KeyRound, Languages, Link2, LoaderCircle,
   LogOut, Plus, QrCode, Rss, Sparkles, Trash2, UploadCloud,
 } from "lucide-react";
 import Image from "next/image";
@@ -72,6 +72,7 @@ function useSave() {
 export function CourseDialog({ course, close, saved }: DialogProps & { course?: Course }) {
   const { busy, error, run } = useSave();
   const [color, setColor] = useState<string>(course?.accent_color || DEFAULT_COLOR);
+  const [allowLiveVoice, setAllowLiveVoice] = useState<boolean>(course?.allow_live_voice !== false);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -79,7 +80,7 @@ export function CourseDialog({ course, close, saved }: DialogProps & { course?: 
     void run(async () => {
       const result = await studioRequest<{ course: Course }>(
         course ? `/api/courses/${course.id}` : "/api/courses",
-        studioJson(course ? "PATCH" : "POST", { ...data, accent_color: color }),
+        studioJson(course ? "PATCH" : "POST", { ...data, accent_color: color, allow_live_voice: allowLiveVoice }),
       );
       await saved(course ? "Fagrommet er oppdatert." : "Fagrommet er opprettet.", result.course);
     });
@@ -118,6 +119,17 @@ export function CourseDialog({ course, close, saved }: DialogProps & { course?: 
             })}
           </div>
         </fieldset>
+        <label className="studio-nb-check">
+          <input
+            type="checkbox"
+            checked={allowLiveVoice}
+            onChange={(e) => setAllowLiveVoice(e.target.checked)}
+          />
+          <span>
+            <strong>Tillat stemmeveileder og live klasseromstolk</strong>
+            <small>Lar elevene snakke med «Rekk opp hånda», øve til muntlig og bruke sanntidstolk i dette fagrommet.</small>
+          </span>
+        </label>
         {error && <p className="studio-error" role="alert">{error}</p>}
         <FormActions busy={busy} close={close} action={course ? "Lagre endringer" : "Opprett fagrom"} />
       </form>
@@ -489,6 +501,9 @@ export function ShareDialog({ course, close }: { course: Course; close: () => vo
             {rssCopied ? "RSS kopiert" : "Kopier RSS-strøm"}
           </button>
           <a className="studio-button" href={path} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Se som elev</a>
+          {course.allow_live_voice !== false && (
+            <a className="studio-button" href={`${path}/tolk`} target="_blank" rel="noreferrer"><Languages size={16} /> Live tolk</a>
+          )}
         </div>
         {copyState === "fallback" && <p role="status">Lenken er markert. Kopier den med tastaturet.</p>}
       </div>

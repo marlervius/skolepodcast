@@ -392,6 +392,7 @@ function PlayerSurface({
     episode.transcript?.length ? "transcript" : episode.study_notes?.trim() ? "notes" : "queue",
   );
   const [adaptedVariant, setAdaptedVariant] = useState<EpisodeVariant | null>(null);
+  const [useDubAudio, setUseDubAudio] = useState(false);
   const [hydratedSettings, setHydratedSettings] = useState(false);
 
   const playLoggedForRef = useRef<string | null>(null);
@@ -572,6 +573,7 @@ function PlayerSurface({
     setError("");
     setIsBuffering(false);
     setAdaptedVariant(null);
+    setUseDubAudio(false);
     playLoggedForRef.current = null;
     setSideTab(targetEp.transcript?.length ? "transcript" : targetEp.study_notes?.trim() ? "notes" : "queue");
 
@@ -840,6 +842,8 @@ function PlayerSurface({
   const completed = Boolean(progress[episode.id]?.completed);
   const accentVars = { "--accent": course.accent_color || "#C0563B" } as React.CSSProperties;
 
+  const effectiveMediaUrl =
+    useDubAudio && adaptedVariant?.audio_url ? adaptedVariant.audio_url : episode.media_url;
   const effectiveNotes = adaptedVariant?.study_notes || episode.study_notes;
   const effectiveDescription = adaptedVariant?.description || episode.description;
   const effectiveTranscript = useMemo(
@@ -934,7 +938,7 @@ function PlayerSurface({
         {episode.media_type === "audio" && (
           <audio
             ref={mediaRef as React.RefObject<HTMLAudioElement>}
-            src={episode.media_url}
+            src={effectiveMediaUrl}
             preload="metadata"
             {...mediaEvents}
           />
@@ -943,7 +947,7 @@ function PlayerSurface({
           <>
             <video
               ref={mediaRef as React.RefObject<HTMLVideoElement>}
-              src={episode.media_url}
+              src={effectiveMediaUrl}
               preload="metadata"
               playsInline
               {...mediaEvents}
@@ -1211,7 +1215,16 @@ function PlayerSurface({
                 <AdaptationBar
                   episode={episode}
                   variant={adaptedVariant}
+                  useDubAudio={useDubAudio}
                   onVariantChange={setAdaptedVariant}
+                  onToggleDubAudio={(enabled) => {
+                    setUseDubAudio(enabled);
+                    // Nullstill posisjonen trygt når vi bytter mellom original- og dubbet lydspor.
+                    pendingSeekRef.current = 0;
+                    if (enabled && episode.media_type !== "embed") {
+                      window.setTimeout(() => attemptPlay(true), 80);
+                    }
+                  }}
                 />
                 <div className={styles.tabs} role="tablist" aria-label="Detaljer, tekst, spørsmål og kø">
                   {hasTranscript && (
@@ -1267,6 +1280,8 @@ function PlayerSurface({
                     episode={episode}
                     position={displayedPosition}
                     isPlaying={isPlaying}
+                    allowLiveVoice={course.allow_live_voice !== false}
+                    onPauseMain={() => controlsRef.current.pause()}
                     onResume={() => attemptPlay(true)}
                   />
                 ) : sideTab === "queue" ? (

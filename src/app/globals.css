@@ -799,3 +799,198 @@ time, .tabular { font-variant-numeric: tabular-nums; }
 .prose a { color: var(--accent-ink); font-weight: 600; }
 .prose-lead { margin-top: 14px !important; font-family: var(--serif); font-size: 19px !important; }
 .prose-meta { font-size: 13px !important; color: var(--muted); }
+
+
+/* ---------- Live klasseromstolk (/fag/[code]/tolk) ---------- */
+
+.interpreter-page {
+  max-width: 760px;
+}
+.interpreter-head {
+  margin-bottom: 18px;
+}
+.interpreter-privacy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 20px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, #2E6A4F 30%, var(--line));
+  background: color-mix(in srgb, #2E6A4F 10%, var(--surface));
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.interpreter-privacy svg {
+  color: #2E6A4F;
+  flex: none;
+}
+.interpreter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.interpreter-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.interpreter-lang-field {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.interpreter-lang-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.interpreter-start-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.interpreter-start-btn {
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+.interpreter-tip {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.interpreter-live-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent, var(--terracotta)) 40%, var(--line));
+  background: color-mix(in srgb, var(--accent, var(--terracotta)) 9%, var(--bg));
+}
+.interpreter-live-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+}
+.interpreter-live-status time {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.interpreter-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d92d20;
+  flex: none;
+}
+.interpreter-meter {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.interpreter-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, var(--terracotta));
+  transition: width .08s linear;
+}
+.interpreter-live-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.interpreter-stop-btn {
+  background: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
+.interpreter-stop-btn:hover {
+  background: #912018;
+  border-color: #912018;
+  color: #fff;
+}
+.interpreter-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, #b42318 10%, var(--bg));
+  color: #b42318;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.interpreter-feed {
+  min-height: 240px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.interpreter-placeholder {
+  margin: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14.5px;
+  text-align: center;
+}
+.interpreter-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.interpreter-entry:last-of-type {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.interpreter-entry--live {
+  opacity: .92;
+}
+.interpreter-orig {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.interpreter-trans {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 550;
+  color: var(--ink);
+  line-height: 1.45;
+}

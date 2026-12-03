@@ -78,6 +78,7 @@ export async function POST(request: Request) {
       code,
       accent_color: isCourseColor(body.accent_color) ? String(body.accent_color) : DEFAULT_COLOR,
       notebook_url: notebookUrl,
+      allow_live_voice: body.allow_live_voice !== false,
     }, "Kapittel 1");
     return NextResponse.json({ course }, { status: 201 });
   });

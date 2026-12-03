@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { memo, useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeft, Check, ChevronDown, Headphones, Maximize2,
+  ArrowLeft, Check, ChevronDown, Headphones, Languages, Maximize2,
   Pause, Play, Rss, Search, Video, WifiOff, X,
 } from "lucide-react";
 import { StudyNotesView } from "@/components/StudyNotesView";
@@ -170,6 +170,15 @@ export function CourseViewClient({ course, isCachedFallback = false }: { course:
             >
               <Rss size={14} /> Podkast-RSS
             </a>
+            {course.allow_live_voice !== false && (
+              <Link
+                className="text-button"
+                href={`/fag/${encodeURIComponent(course.code)}/tolk`}
+                title="Sanntids oversettelse av undervisningen med lyd og undertekster"
+              >
+                <Languages size={14} /> Live klasseromstolk
+              </Link>
+            )}
           </div>
         )}
       </header>

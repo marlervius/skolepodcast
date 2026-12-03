@@ -27,6 +27,7 @@ export type EpisodeVariant = {
   description: string;
   study_notes: string;
   transcript: TranscriptSegment[];
+  audio_url?: string;
   created_at?: string;
 };
 
@@ -71,6 +72,7 @@ export type CourseSummary = {
   code: string;
   accent_color: string;
   notebook_url?: string;
+  allow_live_voice?: boolean;
   created_at?: string;
   episode_count: number;
   topic_count: number;
